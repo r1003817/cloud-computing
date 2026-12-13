@@ -1,77 +1,51 @@
 # Storingsmelder R1003817
 
-##Een klein meldingensysteem voor storingen. Je meldt een storing via een
-formulier, je ziet de openstaande meldingen in een lijst, en je sluit ze af als
-ze opgelost zijn.
-
+Met Storingsmelder kun je storingen melden, bekijken en afsluiten. Op Kubernetes draaien twee exemplaren van de applicatie met één gedeelde PostgreSQL-database.
 
 ## Benodigdheden
 
-##Om de applicatie te kunnen starten heb je nodig:
+- Git en `kubectl`.
+- Een draaiend Kubernetes-cluster met een Linux-node op amd64, bijvoorbeeld Docker Desktop met Kubernetes ingeschakeld.
+- Toegang vanaf het cluster tot GitHub Container Registry en Docker Hub. De images zijn publiek beschikbaar.
 
-- Docker Desktop (met Docker Compose)
-- Git
+## Uitrollen in een verse namespace
 
-##Zorg dat Docker Desktop aanstaat voordat je begint.
+Controleer met `kubectl config current-context` of je het juiste cluster gebruikt. Voer daarna in een lege map uit:
 
-## Installatie
+```sh
+git clone https://github.com/r1003817/cloud-computing.git
+cd cloud-computing
+kubectl create namespace proef
+kubectl apply -f k8s/ -n proef
+kubectl -n proef rollout status deployment/db --timeout=5m
+kubectl -n proef rollout status deployment/storingsmelder --timeout=5m
+kubectl -n proef get pods,services
+```
 
-### 1. Repository downloaden
-
-##Open PowerShell en voer uit:
-
-commando --> git clone https://github.com/r1003817/cloud-computing.git
-commando --> cd cloud-computing
-
-
-### 2. Database instellen
-
-##aak een `.env`-bestand met de inhoud van `.env.example`:
-
-##Open het bestand en vul de gegevens in:
-
-POSTGRES_DB="storingen"
-POSTGRES_USER="storing"
-POSTGRES_PASSWORD=
-
-##Kies zelf een wachtwoord en vul het in achter `POSTGRES_PASSWORD`. Sla het bestand daarna op.
-
-### 3. Applicatie starten
-
-##Start de applicatie en de database met:
-
-commando --> docker compose up -d --build
-
-
-##Controleer of beide containers draaien:
-
-commando --> docker compose ps
-
-
-##Open daarna in je browser:
-
-http://localhost:8000
-
-##Je kan nu storingen melden, bekijken en afsluiten.
+Kubernetes haalt `ghcr.io/r1003817/storingsmelder:1.0` op. De applicatie bereikt PostgreSQL via de interne Service `db` op poort `5432`. De applicatiepods wachten bij het opstarten tot deze Service verbindingen aanneemt. De database-instellingen en het oefenwachtwoord staan in de manifests.
 
 ## Controleren
 
-##Om te controleren of de applicatie en database werken, ga naar:
+Start een port-forward naar de Service van de applicatie en laat dit commando draaien:
 
-http://localhost:8000/health
+```sh
+kubectl -n proef port-forward service/storingsmelder 8000:80
+```
 
-##Als alles werkt, krijg je `"status": "ok"`.
+Open [Storingsmelder](http://localhost:8000) en maak een testmelding aan. De melding verschijnt in de lijst en onderaan de pagina staat `PostgreSQL` als opslag. Je kunt de melding ook afsluiten.
 
-## Stoppen en opnieuw starten
+Op [`/health`](http://localhost:8000/health) verwacht je:
 
-##De containers stoppen:
+```json
+{"opslag":"PostgreSQL","status":"ok"}
+```
 
-commando --> docker compose down
+## Opruimen
 
-##Opnieuw starten:
+Stop de port-forward met Ctrl+C. Verwijder daarna de testnamespace indien je ze niet meer nodig hebt:
 
-commando --> docker compose up -d --build
+```sh
+kubectl delete namespace proef
+```
 
-##De meldingen blijven bewaard in een Docker-volume voor PostgreSQL, ook wanneer de containers opnieuw aangemaakt worden.
-
-##Gebruik geen `docker compose down -v` als je de gegevens wilt behouden, want daarmee verwijder je ook het volume.
+PostgreSQL gebruikt een tijdelijk volume (`emptyDir`). De meldingen verdwijnen wanneer de databasepod wordt vervangen of de namespace wordt verwijderd.
